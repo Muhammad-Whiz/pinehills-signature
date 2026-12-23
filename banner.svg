@@ -1,0 +1,31 @@
+<svg width="1200" height="320" viewBox="0 0 1200 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pine Hills INAHS — Signature">
+  <defs>
+    <linearGradient id="g1-87ow9" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#052e16"/>
+      <stop offset="50%" stop-color="#15803d">
+        <animate attributeName="stop-color" values="#15803d;#86efac;#15803d" dur="8s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="100%" stop-color="#052e16"/>
+    </linearGradient>
+    <linearGradient id="g2-87ow9" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#86efac" stop-opacity="0.0"/>
+      <stop offset="50%" stop-color="#86efac" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#86efac" stop-opacity="0.0"/>
+      <animateTransform attributeName="gradientTransform" type="translate" values="-600 0; 600 0; -600 0" dur="10s" repeatCount="indefinite"/>
+    </linearGradient>
+    <pattern id="grid-87ow9" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#86efac" stroke-opacity="0.10" stroke-width="1"/>
+    </pattern>
+    <filter id="glow-87ow9" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1200" height="320" rx="18" fill="url(#g1-87ow9)"/>
+  <rect width="1200" height="320" rx="18" fill="url(#grid-87ow9)"/>
+  <rect width="1200" height="320" rx="18" fill="url(#g2-87ow9)"/>
+  <text x="600" y="150" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="800" fill="#ffffff" filter="url(#glow-87ow9)">Pine Hills INAHS — Signature</text>
+  <text x="600" y="205" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" fill="#86efac">pinehills-signature-six.vercel.app</text>
+  <circle cx="150" cy="70" r="4" fill="#86efac"><animate attributeName="opacity" values="0.2;1;0.2" dur="3s" repeatCount="indefinite"/></circle>
+  <circle cx="1060" cy="250" r="5" fill="#86efac"><animate attributeName="opacity" values="1;0.2;1" dur="4s" repeatCount="indefinite"/></circle>
+</svg>

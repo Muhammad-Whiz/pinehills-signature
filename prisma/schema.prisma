@@ -1,0 +1,354 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/* ============================================================
+   IDENTITY & ACCESS — roles: SUPER_ADMIN, ADMISSIONS_ADMIN,
+   ACADEMIC_ADMIN, FINANCE_ADMIN, FACULTY, STUDENT, CONTENT_EDITOR
+   ============================================================ */
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         String    @default("STUDENT")
+  isActive     Boolean   @default(true)
+  tokenVersion Int       @default(0) // increment to revoke all sessions
+  mfaEnabled   Boolean   @default(false)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  student      Student?
+  staff        Staff?
+}
+
+model Student {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rollNo         String   @unique
+  programSlug    String
+  programName    String
+  semester       Int      @default(1)
+  section        String   @default("A")
+  status         String   @default("ACTIVE") // ACTIVE | FROZEN | GRADUATED | DROPPED
+  cnic           String?
+  phone          String?
+  guardianName   String?
+  admissionDate  DateTime @default(now())
+  enrollments    Enrollment[]
+  documents      StudentDocument[]
+  feeRecords     FeeRecord[]
+}
+
+model Staff {
+  id           String @id @default(cuid())
+  userId       String @unique
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeId   String @unique
+  designation  String
+  department   String
+  qualification String?
+}
+
+/* ============================================================
+   ADMISSIONS CAMPAIGN — fully CMS-driven, never hardcoded
+   ============================================================ */
+
+model AdmissionCampaign {
+  id               String    @id @default(cuid())
+  intakeName       String // Spring | Fall
+  year             Int
+  label            String // "Fall 2026"
+  opensAt          DateTime?
+  deadline         DateTime?
+  classesStart     DateTime?
+  status           String    @default("UPCOMING") // UPCOMING | OPEN | CLOSED
+  announcementLine String // shown in top announcement bar
+  ctaLabel         String    @default("Apply Online")
+  ctaHref          String    @default("/apply")
+  programsNote     String? // seat / programme availability note
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+/* ============================================================
+   RECOGNITION & AFFILIATIONS — precise relationship language
+   ============================================================ */
+
+model Recognition {
+  id               String   @id @default(cuid())
+  name             String
+  shortName        String
+  category         String // DEGREE_AFFILIATION | REGULATORY | CLINICAL | COMMUNITY
+  relationshipType String // "Affiliated with" | "Recognized by" | "Clinical training relationship" | "Community partnership"
+  description      String
+  detail           String? // longer institutional profile text
+  websiteUrl       String?
+  logoUrl          String?
+  verifiedAt       DateTime?
+  sortOrder        Int      @default(0)
+  isPublished      Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+/* ============================================================
+   STUDENT DIGITAL CAMPUS
+   ============================================================ */
+
+model Course {
+  id            String  @id @default(cuid())
+  code          String  @unique
+  title         String
+  programSlug   String
+  semester      Int
+  creditHours   Float   @default(3)
+  theoryHours   Float?
+  practicalHours Float?
+  clinicalHours Float?
+  description   String?
+  outcomes      String?
+  instructorName String?
+  isPublished   Boolean @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  enrollments   Enrollment[]
+  materials     CourseMaterial[]
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress  Int      @default(0)
+  status    String   @default("ACTIVE") // ACTIVE | COMPLETED | WITHDRAWN
+  createdAt DateTime @default(now())
+  @@unique([studentId, courseId])
+}
+
+model CourseMaterial {
+  id        String   @id @default(cuid())
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title     String
+  type      String   @default("PDF") // PDF | SLIDES | VIDEO | LINK | ASSIGNMENT
+  url       String
+  week      Int?
+  accessLevel String @default("ENROLLED") // PUBLIC | REGISTERED | ENROLLED | STAFF
+  isPublished Boolean @default(true)
+  createdAt DateTime @default(now())
+}
+
+model StudentDocument {
+  id          String   @id @default(cuid())
+  studentId   String
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title       String
+  category    String // ADMISSION_LETTER | FEE_CHALLAN | ENROLLMENT_CERT | STUDENT_CARD | TRANSCRIPT | RESULT_CARD | CERTIFICATE | NOTICE
+  fileUrl     String? // signed/private URL when downloadable
+  isDownloadable Boolean @default(false)
+  note        String?
+  issuedAt    DateTime @default(now())
+}
+
+model FeeRecord {
+  id         String    @id @default(cuid())
+  studentId  String
+  student    Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  challanNo  String    @unique
+  title      String
+  semester   Int?
+  amountDue  Float
+  amountPaid Float     @default(0)
+  dueDate    DateTime?
+  status     String    @default("PENDING") // PENDING | PAID | PARTIAL | OVERDUE
+  paidAt     DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Announcement {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  audience    String   @default("ALL") // PUBLIC | STUDENT | STAFF | ALL
+  category    String   @default("General") // General | Academic | Admissions | Finance | Event
+  isPinned    Boolean  @default(false)
+  isPublished Boolean  @default(true)
+  publishedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
+
+/* ============================================================
+   ADMISSIONS PIPELINE — application status machine
+   new → under_review → missing_docs → eligible → interview
+       → accepted | rejected | waitlisted → enrolled
+   ============================================================ */
+
+model Application {
+  id                String   @id @default(cuid())
+  referenceId       String   @unique
+  fullName          String
+  email             String
+  phone             String
+  cnic              String
+  gender            String
+  program           String
+  lastQualification String
+  obtainedMarks     String
+  totalMarks        String
+  city              String
+  message           String?
+  status            String   @default("new")
+  adminNotes        String?
+  campaignLabel     String?
+  updatedAt         DateTime @updatedAt
+  createdAt         DateTime @default(now())
+  timeline          ApplicationEvent[]
+}
+
+model ApplicationEvent {
+  id            String   @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status        String
+  note          String?
+  actor         String?
+  createdAt     DateTime @default(now())
+}
+
+/* ============================================================
+   LEADS / CRM — qualified applications funnel
+   ============================================================ */
+
+model Lead {
+  id              String   @id @default(cuid())
+  name            String
+  phone           String
+  email           String?
+  programInterest String
+  qualification   String?
+  source          String   @default("website")
+  status          String   @default("NEW") // NEW | CONTACTED | QUALIFIED | APPLICATION_STARTED | CONVERTED | LOST
+  score           Int      @default(0)
+  lastContactAt   DateTime?
+  nextAction      String?
+  consent         Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+/* ============================================================
+   MEDIA LIBRARY + VIDEO CMS + DOCUMENT CENTRE + EVENTS
+   ============================================================ */
+
+model MediaAsset {
+  id         String   @id @default(cuid())
+  filename   String
+  url        String
+  folder     String   @default("general")
+  mimeType   String
+  sizeBytes  Int      @default(0)
+  tags       String?
+  usedIn     String?
+  uploadedAt DateTime @default(now())
+}
+
+model VideoResource {
+  id           String   @id @default(cuid())
+  title        String
+  description  String?
+  url          String
+  thumbnailUrl String?
+  accessLevel  String   @default("PUBLIC") // PUBLIC | REGISTERED | ENROLLED | PAID | STAFF
+  programSlug  String?
+  durationMin  Int?
+  isPublished  Boolean  @default(false)
+  views        Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model InstitutionDocument {
+  id          String   @id @default(cuid())
+  title       String
+  category    String // PROSPECTUS | ADMISSIONS | FEES | CRITERIA | ACADEMIC_CALENDAR | POLICIES | FORMS | NOTICES
+  version     String   @default("1.0")
+  fileUrl     String?
+  visibility  String   @default("PUBLIC") // PUBLIC | REGISTERED | STAFF
+  isPublished Boolean  @default(true)
+  publishedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  category    String   @default("Campus") // Campus | Clinical | Academic | Community
+  startsAt    DateTime
+  location    String?
+  coverUrl    String?
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+/* ============================================================
+   SECURITY — audit trail of every sensitive action
+   ============================================================ */
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorEmail String
+  actorRole String
+  action    String // LOGIN | LOGIN_FAILED | UPDATE | CREATE | DELETE | STATUS_CHANGE | EXPORT
+  entity    String
+  entityId  String?
+  before    String?
+  after     String?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+}
+
+/* ============================================================
+   PUBLIC WEBSITE — contact + newsletter (existing)
+   ============================================================ */
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
+
+model CareerApplication {
+  id         String   @id @default(cuid())
+  fullName   String
+  email      String
+  phone      String
+  subject    String
+  cnic       String?
+  address    String?
+  experience String?
+  cvFileName String?
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
